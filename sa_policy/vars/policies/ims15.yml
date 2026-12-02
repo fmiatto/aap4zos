@@ -21,7 +21,8 @@
 #   └ C_IMS15_BMP_APPLS   IMS15CTL and the /STOP REGION shutdown
 #   C_IMS_SUBORDINATES    DLISAS and DBRC: started and stopped by the
 #   └ C_IMS15_SUBORDINATES  control region (external startup/shutdown ALWAYS)
-#   C_IMS_GENERIC         IRLM, CSL (SCI, OM, RM, RS), IMS Connect: P / C
+#   C_IMS_GENERIC         IRLM, CSL (SCI, OM, RM, RS, ODBM), IMS Connect:
+#                         S (SA default) / P / C
 #   C_IMS_FDBR            Fast DB Recovery regions (none in IMS15)
 #   Deleting this file (sa_policies_delete) deletes the shared C_IMS_*
 #   classes too; when another IMS uses them, mark them keep_on_delete: true
@@ -34,6 +35,7 @@
 #                            StartsMeAndStopsMe)
 #            -> IMS15_APPLS (IMS15F11, IMS15M11, IMS15M12: /STA REGION by
 #                            IMS15CTL)
+#            -> IMS15_ODBM  (IMS15OD1: S / P; up last, stopped first)
 #   The dependent regions' parent has sequence 1: SA takes &SUBP... (the
 #   parent's subsystem ID and command prefix) from it.
 # =============================================================================
@@ -496,9 +498,10 @@ sa_new_policy:
   #   IMS15_CSL     SCI, OM, RM                            <- IMS15_SUPP
   #   IMS15_CTRL    control region, DLISAS, DBRC           <- IMS15_CSL
   #   IMS15_APPLS   dependent regions                      <- IMS15_CTRL
-  # Start all of IMS15: start IMS15_APPLS (SA starts its supporting groups
+  #   IMS15_ODBM    Open Database Manager                  <- IMS15_APPLS
+  # Start all of IMS15: start IMS15_ODBM (SA starts its supporting groups
   # first).  Stop all of IMS15: stop IMS15_SUPP (SA stops the groups that
-  # depend on it first).
+  # depend on it first, IMS15_ODBM first of all).
   # ---------------------------------------------------------------------------
   apgs:
     - name: IMS15_SUPP
@@ -540,6 +543,17 @@ sa_new_policy:
       systems: [LTE1]
       relationships:
         - { type: HASPARENT, resource: IMS15_CTRL/APG/= }
+
+    - name: IMS15_ODBM
+      type: SYSTEM
+      nature: BASIC
+      description: IMS15 Open Database Manager (ODBM)
+      long_description:
+        - Started last, when IMS15_APPLS is available;
+        - stopped first
+      systems: [LTE1]
+      relationships:
+        - { type: HASPARENT, resource: IMS15_APPLS/APG/= }
 
   apls:
 
@@ -693,6 +707,17 @@ sa_new_policy:
       link_to_class: C_IMS15_BMP_APPLS
       description: IMS15 Batch Message Processing Region
       apgs: [IMS15_APPLS]
+
+    # IMS15_ODBM: the last thing up and the first thing down.  Started with
+    # S IMS15OD1 (SA default) and stopped with P IMS15OD1 (C_IMS_GENERIC,
+    # which cancels it if P does not end it).
+    - name: IMS15OD1
+      subsystem: IMS15OD1
+      job_name: IMS15OD1
+      job_type: MVS
+      link_to_class: C_IMS_GENERIC
+      description: IMS15 Open Database Manager (ODBM)
+      apgs: [IMS15_ODBM]
 
   # ---------------------------------------------------------------------------
   # update_sections - the UPD parts this file writes (left out = off).  A part
